@@ -1,0 +1,267 @@
+=== Scenario 1-first-boot: First startup: storage self-discovery then official DNS takeover ===
+
+  [PASS] first-boot: app sees no official record at t=0 — NoOfficialRecord: no visible official record for 'control-plane.cluster.local' at t=0
+  [PASS] first-boot: app call is blocked before official DNS exists — NoOfficialRecord: no visible official record for 'control-plane.cluster.local' at t=0
+  [PASS] first-boot: application role cannot obtain bootstrap credential — BootstrapUnauthorized: component 'application' is not a designated bootstrap component; application-side processes may only read official records
+  [PASS] first-boot: app router rejects a bootstrap lease object — TypeError: AppRouter routes official DNS names (str) or OfficialRecord only; got 'BootstrapLease' — bootstrap/temporary addresses are never valid application routing targets
+  [PASS] first-boot: Application has no bootstrap handle
+  [PASS] first-boot: storage-1 joins through bootstrap address at t=1 — epoch=1
+  [PASS] first-boot: seed reply carries old? identity sup-a incarnation 1
+  [PASS] first-boot: storage-2 joins through bootstrap at t=2
+  [PASS] first-boot: storage mesh reaches peers at permanent endpoints — n1={'storage-2': True} n2={'storage-1': True}
+  [PASS] first-boot: storage quorum formed at t=2 — event=bootstrap.storage_quorum_formed@2.0
+  [PASS] first-boot: control plane discovers storage via bootstrap at t=3
+  [PASS] first-boot: control plane can reach all storage members directly — endpoints=['storage-a1:7200', 'storage-a2:7200']
+  [PASS] first-boot: official gen=1 committed at t=4 with propagation delay 2 — visible_at=6.0
+  [PASS] first-boot: official record not visible at t=5 (propagation) — NoOfficialRecord: no visible official record for 'control-plane.cluster.local' at t=5
+  [PASS] first-boot: app resolves official gen=1 exactly at t=6 (takeover) — gen=1 at t=6.0
+  [PASS] first-boot: app traffic routes to official cp-a:8443 with gen=1 — call=cp-a:8443 gen=1
+  [PASS] first-boot: bootstrap round deadline = takeover(6) + grace(5) = 11 — expiry=11.0
+  [PASS] first-boot: temp address still authorized at t=10 (< expiry 11) — ping=True 
+  [PASS] first-boot: bootstrap gate rejects use exactly at expiry t=11 — BootstrapExpired: bootstrap address 'bootstrap://seed-1:7100' (round R-A) expired at t=11; attempted use at t=11
+  [PASS] first-boot: seed listener closed at t=11 -> endpoint unreachable — EndpointUnreachable: no live process bound to 'bootstrap://seed-1:7100'
+  [PASS] first-boot: app still routes officially at t=12 after temp expiry
+  [PASS] first-boot: every app call ever made used an official endpoint — endpoints=['cp-a:8443', 'cp-a:8443']
+
+Key instants:
+  - storage_quorum_at: 2.0
+  - official_committed_at: 4.0
+  - official_visible_at: 6.0
+  - official_takeover_at: 6.0
+  - bootstrap_expires_at: 11.0
+
+Timeline:
+t=  0.00  bootstrap.round_opened             bootstrap-directory          round=R-A generation=1 addresses=[bootstrap://seed-1:7100] allowed=[control-plane-bootstrap,storage-member] ttl=600 issued_at=0 ttl_expires_at=600
+t=  0.00  bootstrap.process_started          bootstrap-supervisor#sup-a   round=R-A addresses=[bootstrap://seed-1:7100] incarnation=1 mode=fresh
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-1
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-2
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=control-plane-bootstrap owner=control-plane
+t=  0.00  storage.started                    storage-1#n1-inst            endpoint=storage-a1:7200 cluster=cluster incarnation=1
+t=  0.00  storage.started                    storage-2#n2-inst            endpoint=storage-a2:7200 cluster=cluster incarnation=1
+t=  1.00  bootstrap.address_authorized       storage-1                    address=bootstrap://seed-1:7100 component=storage-member round=R-A at=1 expires_at=600
+t=  1.00  storage.membership_committed       storage-1#n1-inst            cluster=cluster-a node_id=storage-1 endpoint=storage-a1:7200 epoch=1 members=[storage-1] incarnation=1
+t=  2.00  bootstrap.address_authorized       storage-2                    address=bootstrap://seed-1:7100 component=storage-member round=R-A at=2 expires_at=600
+t=  2.00  storage.membership_committed       storage-2#n2-inst            cluster=cluster-a node_id=storage-2 endpoint=storage-a2:7200 epoch=2 members=[storage-1,storage-2] incarnation=1
+t=  2.00  bootstrap.storage_quorum_formed    bootstrap-supervisor#sup-a   min_members=2 members=[storage-1,storage-2] epoch=2
+t=  2.00  storage.peers_learned              storage-2#n2-inst            peers={storage-1:storage-a1:7200} epoch=2
+t=  2.00  storage.peers_learned              storage-1#n1-inst            peers={storage-2:storage-a2:7200} epoch=2
+t=  3.00  controlplane.started               control-plane#cp-a-ins       endpoint=cp-a:8443 incarnation=1
+t=  3.00  bootstrap.address_authorized       control-plane                address=bootstrap://seed-1:7100 component=control-plane-bootstrap round=R-A at=3 expires_at=600
+t=  4.00  dns.record_published               control-plane#cp-a-ins       name=control-plane.cluster.local generation=1 endpoints=[cp-a:8443] committed_at=4 visible_at=6 reason=first-boot-official-publication
+t=  4.00  dns.record_published               control-plane#cp-a-ins       name=storage.cluster.local generation=1 endpoints=[storage-a1:7200,storage-a2:7200] committed_at=4 visible_at=6 reason=first-boot-official-publication
+t=  4.00  controlplane.official_published    control-plane#cp-a-ins       generation=1 publisher_incarnation=1 names=[control-plane.cluster.local,storage.cluster.local] visible_at=6 reason=first-boot-official-publication
+t=  6.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-a-ins target=cp-a:8443 cached=False
+t=  6.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-a-ins target=cp-a:8443 cached=False
+t=  6.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-a-ins endpoint=cp-a:8443
+t=  6.00  app.call                           app-a                        service=control-plane.cluster.local endpoint=cp-a:8443 generation=1 publisher=control-plane#cp-a-ins ok=True error=
+t=  6.00  bootstrap.round_decommissioned     bootstrap-directory          round=R-A closed_at=6 grace=5 expires_at=11
+t=  6.00  bootstrap.phase                    bootstrap-supervisor#sup-a   phase=DECOMMISSIONED
+t= 10.00  bootstrap.address_authorized       storage-1                    address=bootstrap://seed-1:7100 component=storage-member round=R-A at=10 expires_at=11
+t= 10.00  bootstrap.address_authorized       storage-1                    address=bootstrap://seed-1:7100 component=storage-member round=R-A at=10 expires_at=11
+t= 11.00  bootstrap.seed_listener_closed     bootstrap-supervisor#sup-a   address=bootstrap://seed-1:7100 round=R-A expiry=11 at=11
+t= 12.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-a-ins target=cp-a:8443 cached=False
+t= 12.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-a-ins endpoint=cp-a:8443
+t= 12.00  app.call                           app-a                        service=control-plane.cluster.local endpoint=cp-a:8443 generation=1 publisher=control-plane#cp-a-ins ok=True error=
+
+Result: ALL CHECKS PASSED
+=== Scenario 2-interrupted-recovery: Bootstrap process interrupted mid-flow, recovered with new identity ===
+
+  [PASS] recovery: storage-1 joins before interruption
+  [PASS] recovery: storage quorum formed before interruption
+  [PASS] recovery: control plane discovered storage before interruption
+  [PASS] recovery: seed address unbound after kill
+  [PASS] recovery: calls to dead bootstrap process fail — EndpointUnreachable: no live process bound to 'bootstrap://seed-b:7100'
+  [PASS] recovery: checkpoint survives interruption with phase STORAGE_FORMED — phase=STORAGE_FORMED members=2
+  [PASS] recovery: no official record exists while bootstrap is down (CP never published)
+  [PASS] recovery: app has no official route during outage — NoOfficialRecord: no visible official record for 'control-plane.cluster.local' at t=4
+  [PASS] recovery: storage nodes keep peer mesh alive after introducer death — n1 mesh={'storage-2': True}
+  [PASS] recovery: same seed address rebound to new incarnation (sup-b2/inc2) — owner=bootstrap-supervisor:bootstrap-supervisor#sup-b2(inc2)
+  [PASS] recovery: recovery event records old inc1 -> new inc2 identity change
+  [PASS] recovery: directory rounds/credentials restored from checkpoint
+  [PASS] recovery: resumed phase is STORAGE_FORMED — STORAGE_FORMED
+  [PASS] recovery: storage re-discovers via recovered seed at t=7
+  [PASS] recovery: member fence now tracks seed incarnation 2
+  [PASS] recovery: stale sup-b1 incarnation-1 identity is rejected by fence — StaleIdentity: stale identity bootstrap-supervisor:bootstrap-supervisor#sup-b1(inc1) from late-reply: incarnation 1 < observed 2 for node 'bootstrap-supervisor'
+  [PASS] recovery: control plane re-discovers storage via recovered seed
+  [PASS] recovery: control plane reaches restored storage membership at t=8
+  [PASS] recovery: official gen=1 published at t=9, visible at t=11
+  [PASS] recovery: official record still invisible at t=10 — NoOfficialRecord: no visible official record for 'control-plane.cluster.local' at t=10
+  [PASS] recovery: official takeover at t=11 with gen=1 — gen=1 t=11.0
+  [PASS] recovery: app routes to cp-b:8443
+  [PASS] recovery: temp set expiry = 11 + 5 = 16 — expiry=16.0
+  [PASS] recovery: bootstrap address usable at t=15 (< 16)
+  [PASS] recovery: gate expires at t=16 — BootstrapExpired: bootstrap address 'bootstrap://seed-b:7100' (round R-B) expired at t=16; attempted use at t=16
+  [PASS] recovery: seed listener closed at t=16 — EndpointUnreachable: no live process bound to 'bootstrap://seed-b:7100'
+  [PASS] recovery: app remains on official route at t=17
+  [PASS] recovery: recovered checkpoint persisted DECOMMISSIONED + deadline 16
+
+Key instants:
+  - interrupted_at: 4.0
+  - recovered_at: 6.0
+  - official_takeover_at: 11.0
+  - bootstrap_expires_at: 16.0
+
+Timeline:
+t=  0.00  bootstrap.round_opened             bootstrap-directory          round=R-B generation=1 addresses=[bootstrap://seed-b:7100] allowed=[control-plane-bootstrap,storage-member] ttl=600 issued_at=0 ttl_expires_at=600
+t=  0.00  bootstrap.process_started          bootstrap-supervisor#sup-b1  round=R-B addresses=[bootstrap://seed-b:7100] incarnation=1 mode=fresh
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-1
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-2
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=control-plane-bootstrap owner=control-plane
+t=  0.00  storage.started                    storage-1#b-n1-ins           endpoint=storage-b1:7200 cluster=cluster incarnation=1
+t=  0.00  storage.started                    storage-2#b-n2-ins           endpoint=storage-b2:7200 cluster=cluster incarnation=1
+t=  0.00  controlplane.started               control-plane#cp-b-ins       endpoint=cp-b:8443 incarnation=1
+t=  1.00  bootstrap.address_authorized       storage-1                    address=bootstrap://seed-b:7100 component=storage-member round=R-B at=1 expires_at=600
+t=  1.00  storage.membership_committed       storage-1#b-n1-ins           cluster=cluster-b node_id=storage-1 endpoint=storage-b1:7200 epoch=1 members=[storage-1] incarnation=1
+t=  2.00  bootstrap.address_authorized       storage-2                    address=bootstrap://seed-b:7100 component=storage-member round=R-B at=2 expires_at=600
+t=  2.00  storage.membership_committed       storage-2#b-n2-ins           cluster=cluster-b node_id=storage-2 endpoint=storage-b2:7200 epoch=2 members=[storage-1,storage-2] incarnation=1
+t=  2.00  bootstrap.storage_quorum_formed    bootstrap-supervisor#sup-b1  min_members=2 members=[storage-1,storage-2] epoch=2
+t=  2.00  storage.peers_learned              storage-2#b-n2-ins           peers={storage-1:storage-b1:7200} epoch=2
+t=  2.00  storage.peers_learned              storage-1#b-n1-ins           peers={storage-2:storage-b2:7200} epoch=2
+t=  3.00  bootstrap.address_authorized       control-plane                address=bootstrap://seed-b:7100 component=control-plane-bootstrap round=R-B at=3 expires_at=600
+t=  4.00  bootstrap.process_killed           bootstrap-supervisor#sup-b1  reason=bootstrap-process-interrupted phase=STORAGE_FORMED round=R-B incarnation=1 checkpoint=/tmp/cluster-bootstrap-mzlw9mmx/sup-b.json
+t=  6.00  bootstrap.process_recovered        bootstrap-supervisor#sup-b2  round=R-B phase=STORAGE_FORMED old_identity=bootstrap-supervisor#sup-b1 old_incarnation=1 new_identity=bootstrap-supervisor#sup-b2 new_incarnation=2 members=[storage-1,storage-2] epoch=2 mode=recovered
+t=  7.00  bootstrap.address_authorized       storage-1                    address=bootstrap://seed-b:7100 component=storage-member round=R-B at=7 expires_at=600
+t=  7.00  identity.generation_changed        bootstrap-seed               node_id=bootstrap-supervisor from_incarnation=1 to_incarnation=2 new_instance=sup-b2
+t=  7.00  identity.stale_rejected            late-reply                   node_id=bootstrap-supervisor claimed_incarnation=1 known_incarnation=2 claimed_instance=sup-b1
+t=  7.00  bootstrap.address_authorized       control-plane                address=bootstrap://seed-b:7100 component=control-plane-bootstrap round=R-B at=7 expires_at=600
+t=  9.00  dns.record_published               control-plane#cp-b-ins       name=control-plane.cluster.local generation=1 endpoints=[cp-b:8443] committed_at=9 visible_at=11 reason=post-recovery-official-publication
+t=  9.00  dns.record_published               control-plane#cp-b-ins       name=storage.cluster.local generation=1 endpoints=[storage-b1:7200,storage-b2:7200] committed_at=9 visible_at=11 reason=post-recovery-official-publication
+t=  9.00  controlplane.official_published    control-plane#cp-b-ins       generation=1 publisher_incarnation=1 names=[control-plane.cluster.local,storage.cluster.local] visible_at=11 reason=post-recovery-official-publication
+t= 11.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-b-ins target=cp-b:8443 cached=False
+t= 11.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-b-ins target=cp-b:8443 cached=False
+t= 11.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-b-ins endpoint=cp-b:8443
+t= 11.00  app.call                           app-b                        service=control-plane.cluster.local endpoint=cp-b:8443 generation=1 publisher=control-plane#cp-b-ins ok=True error=
+t= 11.00  bootstrap.phase                    bootstrap-supervisor#sup-b2  phase=OFFICIAL_PUBLISHED
+t= 11.00  bootstrap.official_published_observed bootstrap-supervisor#sup-b2  generation=1
+t= 11.00  bootstrap.round_decommissioned     bootstrap-directory          round=R-B closed_at=11 grace=5 expires_at=16
+t= 11.00  bootstrap.phase                    bootstrap-supervisor#sup-b2  phase=DECOMMISSIONED
+t= 15.00  bootstrap.address_authorized       storage-2                    address=bootstrap://seed-b:7100 component=storage-member round=R-B at=15 expires_at=16
+t= 16.00  bootstrap.seed_listener_closed     bootstrap-supervisor#sup-b2  address=bootstrap://seed-b:7100 round=R-B expiry=16 at=16
+t= 17.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-b-ins target=cp-b:8443 cached=False
+t= 17.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-b-ins endpoint=cp-b:8443
+t= 17.00  app.call                           app-b                        service=control-plane.cluster.local endpoint=cp-b:8443 generation=1 publisher=control-plane#cp-b-ins ok=True error=
+
+Result: ALL CHECKS PASSED
+=== Scenario 3-two-address-sets: Recovery with two address sets; generation handover and temp expiry ===
+
+  [PASS] two-sets: storage-1 joined in first attempt
+  [PASS] two-sets: quorum formed before interruption
+  [PASS] two-sets: first bootstrap process killed at t=3
+  [PASS] two-sets: storage mesh survives interruption
+  [PASS] two-sets: recovered supervisor is new identity sup-c2/inc2
+  [PASS] two-sets: old CP discovers recovered storage
+  [PASS] two-sets: official gen=1 takeover at t=9 (old identity cp-old/inc1) — gen=1 pub=control-plane#cp-old-i
+  [PASS] two-sets: legacy client caches gen=1 record at t=9 (TTL 10)
+  [PASS] two-sets: bootstrap temp set deadline = 14 — 14.0
+  [PASS] two-sets: new node storage-3 joins via original temp set at t=10
+  [PASS] two-sets: component address book holds BOTH address sets at t=10 — bootstrap-temporary[recovered-bootstrap-supervisor] ['bootstrap://seed-c:7100'] expires_at=14 round=R-C || official[official-dns] ['cp-old:8443', 'storage-c1:7200', 'storage-c2:7200'] gen=1
+  [PASS] two-sets: bootstrap set carries expiry t=14 (temp addresses)
+  [PASS] two-sets: official set is gen=1 with permanent endpoints
+  [PASS] two-sets: temp and official address families are disjoint
+  [PASS] two-sets: storage-3 reaches peers at permanent endpoints from membership view — mesh={'storage-1': True, 'storage-2': True}
+  [PASS] two-sets: storage-3 fence rejects stale sup-c1 identity — StaleIdentity: stale identity bootstrap-supervisor:bootstrap-supervisor#sup-c1(inc1) from late: incarnation 1 < observed 2 for node 'bootstrap-supervisor'
+  [PASS] two-sets: new CP discovers expanded 3-member storage — members=['storage-1', 'storage-2', 'storage-3']
+  [PASS] two-sets: at t=12 official still gen=1 -> old CP continues serving
+  [PASS] two-sets: official takeover to gen=2 at t=13 (new identity cp-new/inc2) — gen=2 pub=control-plane#cp-new-i
+  [PASS] two-sets: old gen=1 CP registered for drain grace until t=19 — deadline=19.0
+  [PASS] two-sets: bootstrap gate expired at t=14 — BootstrapExpired: bootstrap address 'bootstrap://seed-c:7100' (round R-C) expired at t=14; attempted use at t=14
+  [PASS] two-sets: bootstrap seed unreachable after t=14 — EndpointUnreachable: no live process bound to 'bootstrap://seed-c:7100'
+  [PASS] two-sets: storage membership continues via permanent endpoints after temp expiry — mesh={'storage-1': True, 'storage-2': True}
+  [PASS] two-sets: app official routing to gen2 unaffected by temp expiry
+  [PASS] two-sets: OLD gen=1 CP still responds at t=15 after gen2 takeover — legacy target=cp-old:8443
+  [PASS] two-sets: OLD gen=1 CP still responds at t=18 (before grace deadline 19)
+  [PASS] two-sets: handover manager fenced old route exactly at t=19
+  [PASS] two-sets: old cp-old:8443 unreachable after fence at t=19 — EndpointUnreachable: no live process bound to 'cp-old:8443'
+  [PASS] two-sets: legacy client re-resolves to official gen=2 after cache/grace end
+  [PASS] two-sets: steady-state app traffic on gen2 cp-new at t=20
+  [PASS] two-sets: storage-3 mesh healthy at t=20
+  [PASS] two-sets: bootstrap addresses remain expired at t=20 — BootstrapExpired: bootstrap address 'bootstrap://seed-c:7100' (round R-C) expired at t=14; attempted use at t=20
+  [PASS] two-sets: DNS history distinguishes gen1/cp-old(inc1) from gen2/cp-new(inc2) — history=[(1, 'control-plane', 'cp-old-inst', 1), (2, 'control-plane', 'cp-new-inst', 2)]
+  [PASS] two-sets: observing app never routed to any bootstrap address
+
+Key instants:
+  - first_attempt_interrupted_at: 3.0
+  - recovered_at: 5.0
+  - takeover_gen1_at: 9.0
+  - bootstrap_expires_at: 14.0
+  - two_sets_received_at: 10.0
+  - takeover_gen2_at: 13.0
+  - legacy_old_cp_expires_at: 19.0
+  - bootstrap_expired_at: 14.0
+  - old_generation_fenced_at: 19.0
+
+Timeline:
+t=  0.00  bootstrap.round_opened             bootstrap-directory          round=R-C generation=1 addresses=[bootstrap://seed-c:7100] allowed=[control-plane-bootstrap,storage-member] ttl=600 issued_at=0 ttl_expires_at=600
+t=  0.00  bootstrap.process_started          bootstrap-supervisor#sup-c1  round=R-C addresses=[bootstrap://seed-c:7100] incarnation=1 mode=fresh
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-1
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-2
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=storage-member owner=storage-3
+t=  0.00  bootstrap.credential_issued        bootstrap-directory          component=control-plane-bootstrap owner=control-plane
+t=  0.00  storage.started                    storage-1#c-n1-ins           endpoint=storage-c1:7200 cluster=cluster incarnation=1
+t=  0.00  storage.started                    storage-2#c-n2-ins           endpoint=storage-c2:7200 cluster=cluster incarnation=1
+t=  0.00  controlplane.started               control-plane#cp-old-i       endpoint=cp-old:8443 incarnation=1
+t=  1.00  bootstrap.address_authorized       storage-1                    address=bootstrap://seed-c:7100 component=storage-member round=R-C at=1 expires_at=600
+t=  1.00  storage.membership_committed       storage-1#c-n1-ins           cluster=cluster-c node_id=storage-1 endpoint=storage-c1:7200 epoch=1 members=[storage-1] incarnation=1
+t=  2.00  bootstrap.address_authorized       storage-2                    address=bootstrap://seed-c:7100 component=storage-member round=R-C at=2 expires_at=600
+t=  2.00  storage.membership_committed       storage-2#c-n2-ins           cluster=cluster-c node_id=storage-2 endpoint=storage-c2:7200 epoch=2 members=[storage-1,storage-2] incarnation=1
+t=  2.00  bootstrap.storage_quorum_formed    bootstrap-supervisor#sup-c1  min_members=2 members=[storage-1,storage-2] epoch=2
+t=  2.00  storage.peers_learned              storage-2#c-n2-ins           peers={storage-1:storage-c1:7200} epoch=2
+t=  2.00  storage.peers_learned              storage-1#c-n1-ins           peers={storage-2:storage-c2:7200} epoch=2
+t=  3.00  bootstrap.process_killed           bootstrap-supervisor#sup-c1  reason=interrupted-before-recovery phase=STORAGE_FORMED round=R-C incarnation=1 checkpoint=/tmp/cluster-bootstrap-54kemoo6/sup-c.json
+t=  5.00  bootstrap.process_recovered        bootstrap-supervisor#sup-c2  round=R-C phase=STORAGE_FORMED old_identity=bootstrap-supervisor#sup-c1 old_incarnation=1 new_identity=bootstrap-supervisor#sup-c2 new_incarnation=2 members=[storage-1,storage-2] epoch=2 mode=recovered
+t=  6.00  bootstrap.address_authorized       control-plane                address=bootstrap://seed-c:7100 component=control-plane-bootstrap round=R-C at=6 expires_at=600
+t=  7.00  dns.record_published               control-plane#cp-old-i       name=control-plane.cluster.local generation=1 endpoints=[cp-old:8443] committed_at=7 visible_at=9 reason=recovery-gen1
+t=  7.00  dns.record_published               control-plane#cp-old-i       name=storage.cluster.local generation=1 endpoints=[storage-c1:7200,storage-c2:7200] committed_at=7 visible_at=9 reason=recovery-gen1
+t=  7.00  controlplane.official_published    control-plane#cp-old-i       generation=1 publisher_incarnation=1 names=[control-plane.cluster.local,storage.cluster.local] visible_at=9 reason=recovery-gen1
+t=  9.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i target=cp-old:8443 cached=False
+t=  9.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i target=cp-old:8443 cached=False
+t=  9.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i endpoint=cp-old:8443
+t=  9.00  app.call                           app-c                        service=control-plane.cluster.local endpoint=cp-old:8443 generation=1 publisher=control-plane#cp-old-i ok=True error=
+t=  9.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i target=cp-old:8443 cached=False
+t=  9.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i endpoint=cp-old:8443
+t=  9.00  app.call                           legacy-app                   service=control-plane.cluster.local endpoint=cp-old:8443 generation=1 publisher=control-plane#cp-old-i ok=True error=
+t=  9.00  bootstrap.round_decommissioned     bootstrap-directory          round=R-C closed_at=9 grace=5 expires_at=14
+t=  9.00  bootstrap.phase                    bootstrap-supervisor#sup-c2  phase=DECOMMISSIONED
+t= 10.00  storage.started                    storage-3#c-n3-ins           endpoint=storage-c3:7200 cluster=cluster incarnation=1
+t= 10.00  bootstrap.address_authorized       storage-3                    address=bootstrap://seed-c:7100 component=storage-member round=R-C at=10 expires_at=14
+t= 10.00  storage.membership_committed       storage-3#c-n3-ins           cluster=cluster-c node_id=storage-3 endpoint=storage-c3:7200 epoch=3 members=[storage-1,storage-2,storage-3] incarnation=1
+t= 10.00  storage.peers_learned              storage-3#c-n3-ins           peers={storage-1:storage-c1:7200,storage-2:storage-c2:7200} epoch=3
+t= 10.00  two_sets.received                  storage-3                    bootstrap_entries=[bootstrap://seed-c:7100] official_entries=[cp-old:8443,storage-c1:7200,storage-c2:7200] bootstrap_expires_at=14 official_generation=1
+t= 10.00  identity.stale_rejected            late                         node_id=bootstrap-supervisor claimed_incarnation=1 known_incarnation=2 claimed_instance=sup-c1
+t= 11.00  controlplane.started               control-plane#cp-new-i       endpoint=cp-new:8443 incarnation=2
+t= 11.00  bootstrap.address_authorized       control-plane                address=bootstrap://seed-c:7100 component=control-plane-bootstrap round=R-C at=11 expires_at=14
+t= 11.00  dns.record_published               control-plane#cp-new-i       name=control-plane.cluster.local generation=2 endpoints=[cp-new:8443] committed_at=11 visible_at=13 reason=new-node-join-generation-handover
+t= 11.00  dns.record_published               control-plane#cp-new-i       name=storage.cluster.local generation=2 endpoints=[storage-c1:7200,storage-c2:7200,storage-c3:7200] committed_at=11 visible_at=13 reason=new-node-join-generation-handover
+t= 11.00  controlplane.official_published    control-plane#cp-new-i       generation=2 publisher_incarnation=2 names=[control-plane.cluster.local,storage.cluster.local] visible_at=13 reason=new-node-join-generation-handover
+t= 12.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i target=cp-old:8443 cached=False
+t= 12.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i target=cp-old:8443 cached=False
+t= 12.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i endpoint=cp-old:8443
+t= 12.00  app.call                           app-c                        service=control-plane.cluster.local endpoint=cp-old:8443 generation=1 publisher=control-plane#cp-old-i ok=True error=
+t= 13.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i target=cp-new:8443 cached=False
+t= 13.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i target=cp-new:8443 cached=False
+t= 13.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i endpoint=cp-new:8443
+t= 13.00  app.call                           app-c                        service=control-plane.cluster.local endpoint=cp-new:8443 generation=2 publisher=control-plane#cp-new-i ok=True error=
+t= 13.00  handover.legacy_registered         handover-manager             name=control-plane.cluster.local endpoint=cp-old:8443 old_generation=1 old_identity=control-plane#cp-old-i superseded_at=13 grace=6 expires_at=19
+t= 14.00  bootstrap.seed_listener_closed     bootstrap-supervisor#sup-c2  address=bootstrap://seed-c:7100 round=R-C expiry=14 at=14
+t= 14.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i target=cp-new:8443 cached=False
+t= 14.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i endpoint=cp-new:8443
+t= 14.00  app.call                           app-c                        service=control-plane.cluster.local endpoint=cp-new:8443 generation=2 publisher=control-plane#cp-new-i ok=True error=
+t= 15.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i endpoint=cp-old:8443
+t= 15.00  app.call                           legacy-app                   service=control-plane.cluster.local endpoint=cp-old:8443 generation=1 publisher=control-plane#cp-old-i ok=True error=
+t= 18.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=1 publisher=control-plane#cp-old-i endpoint=cp-old:8443
+t= 18.00  app.call                           legacy-app                   service=control-plane.cluster.local endpoint=cp-old:8443 generation=1 publisher=control-plane#cp-old-i ok=True error=
+t= 19.00  controlplane.stopped               control-plane#cp-old-i       endpoint=cp-old:8443 generation=1 reason=drain grace expired
+t= 19.00  handover.legacy_fenced             handover-manager             name=control-plane.cluster.local endpoint=cp-old:8443 old_generation=1 old_identity=control-plane#cp-old-i expires_at=19 at=19
+t= 19.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i target=cp-new:8443 cached=False
+t= 19.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i endpoint=cp-new:8443
+t= 19.00  app.call                           legacy-app                   service=control-plane.cluster.local endpoint=cp-new:8443 generation=2 publisher=control-plane#cp-new-i ok=True error=
+t= 20.00  app.resolved_official              app-resolver                 name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i target=cp-new:8443 cached=False
+t= 20.00  app.route_decision                 app-router                   name=control-plane.cluster.local generation=2 publisher=control-plane#cp-new-i endpoint=cp-new:8443
+t= 20.00  app.call                           app-c                        service=control-plane.cluster.local endpoint=cp-new:8443 generation=2 publisher=control-plane#cp-new-i ok=True error=
+
+Result: ALL CHECKS PASSED
+========================================================================
+SCENARIO SUMMARY: 3 scenarios, 84/84 checks passed
+  1-first-boot: PASS (22/22)
+  2-interrupted-recovery: PASS (28/28)
+  3-two-address-sets: PASS (34/34)

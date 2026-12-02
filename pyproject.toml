@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cluster-bootstrap"
+version = "0.1.0"
+description = "Deterministic small-cluster bootstrap flow with capability-scoped temporary addresses and generationed official DNS"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["cluster_bootstrap"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
